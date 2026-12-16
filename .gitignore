@@ -1,0 +1,7 @@
+private-data/
+backups/
+*.personal.json
+MyKeto_Backup*.json
+Keto_Master_Database*.json
+Keto_Master_Database*.xlsx
+node_modules/
