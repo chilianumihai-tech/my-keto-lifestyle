@@ -1,3 +1,4 @@
+import {METRICS,PERIODS} from './routine.js';
 import {LOCATIONS,FOOD_STATES,DATE_TYPES,lotStatus,lotBlock} from './inventory.js';
 // Local prompt generation only. This module has no network, storage or DOM dependencies.
 import {fmt,scaleIngredients,scaleNutrition} from './domain.js';
@@ -12,7 +13,8 @@ export const TOPICS=[
  {id:'label',icon:'◇',title:'Analizează o etichetă',description:'Valori per 100 g și per porție.',request:'Interpretează eticheta pe care o furnizez. Pentru etichete UE, carbohidrații declarați sunt disponibili, fibrele separat. Nu scădea fibrele a doua oară și nu presupune că poliolii se scad integral. Indică valori per 100 g și gramajul cerut. Cere fotografia sau datele lipsă, fără inventare.'},
  {id:'fasting',icon:'◷',title:'Post intermitent',description:'Întrebări despre rutină.',request:'Răspunde informativ despre rutina descrisă, siguranță și toleranță. Nu prescrie prelungirea postului, restricții calorice, doze sau modificări medicale. Cere context relevant dacă este necesar și recomandă evaluare medicală când există simptome sau contraindicații.'},
  {id:'garmin',icon:'↗',title:'Garmin & treadmill',description:'Activitate, somn și recuperare.',request:'Analizează descriptiv activitatea sau datele Garmin pe care le indic. Raportează durata, distanța în km, viteza în km/h, pulsul, zonele configurate și tendințele doar dacă există date. Caloriile ceasului sunt estimări; nu le transforma în ținte alimentare. Dacă linkul nu permite accesul la statistici, spune-mi și solicită un screenshot ori un export FIT/TCX. Nu pune diagnostice și nu prescrie efort sau post pe baza ceasului.'},
- {id:'help',icon:'?',title:'Ajutor aplicație',description:'Import, backup și utilizare.',request:'Ghidează-mă pas cu pas în utilizarea My Keto Lifestyle, un PWA offline-first pentru iPhone și Windows. Versiunea 0.4 are catalog, calculator, constructor, jurnal, combinații, inventar, plan Meal Prep, backup și asistent contextual. Cumpărăturile, pragurile și recepția sunt locale. Importul Garmin FIT, sincronizarea automată și modulele de sport/post nu sunt încă implementate. Nu solicita chei API, parole sau publicarea datelor private.'},
+ {id:'progress',icon:'⌁',title:'Măsurători personale',description:'Observații și tendințe descriptive.',request:'Descrie numai observațiile selectate și incertitudinea măsurătorilor. Nu pune diagnostice, nu stabili obiective de greutate, ritm de slăbire, calorii, restricții sau durată a postului. Nu interpreta valori izolate drept evaluare medicală. Recomandă discutarea îngrijorărilor cu un profesionist medical.'},
+ {id:'help',icon:'?',title:'Ajutor aplicație',description:'Import, backup și utilizare.',request:'Ghidează-mă pas cu pas în utilizarea My Keto Lifestyle, un PWA offline-first pentru iPhone și Windows. Versiunea 0.5 are catalog, calculator, constructor, jurnal, combinații, inventar, plan Meal Prep, backup și asistent contextual. Cumpărăturile, pragurile și recepția sunt locale. Jurnalul de post este descriptiv, fără obiectiv de durată, iar progresul se introduce manual. Importul Garmin FIT, sincronizarea automată și modulul de sport nu sunt încă implementate. Nu solicita chei API, parole sau publicarea datelor private.'},
  {id:'other',icon:'…',title:'Altă întrebare',description:'Formulează întrebarea ta.',request:'Răspunde la întrebarea de mai jos în română, cu explicații practice și unități metrice. Cere clarificări dacă lipsesc informații esențiale.'}
 ];
 const topicFor=id=>TOPICS.find(t=>t.id===id)??TOPICS.find(t=>t.id==='other');
@@ -83,4 +85,12 @@ export function inventoryContext(lots){
  const a=lots.filter(l=>l.quantity_remaining_g>0);
  if(!a.length)throw Error('Nu există loturi cu stoc în selecție.');
  return {kind:'inventory',label:'Inventar selectat · '+a.length+' loturi',body:['Stocuri selectate. Cantități fizice declarate, nu confirmări de siguranță. Nu considera loturile blocate disponibile pentru consum; pentru alimente crude sau congelate, discută prepararea/păstrarea în condiții adecvate.',...a.slice(0,100).map(l=>'- '+str(l.item.name,160)+': '+fmt(l.quantity_remaining_g,2)+' g; '+LOCATIONS[l.location]+'; '+FOOD_STATES[l.food_state]+'; '+DATE_TYPES[l.date_type]+': '+(l.due_date??'nespecificat')+'; '+lotStatus(l).label+(lotBlock(l)?'; blocat la consum direct: '+lotBlock(l):'; condițiile reale trebuie verificate.')),...(a.length>100?['Sunt listate doar primele 100 de loturi.']:[])].join('\n')};
+}
+
+export function progressContext(rows,key,period){
+ if(!Object.hasOwn(METRICS,key)||!Object.hasOwn(PERIODS,period))throw Error('Indicator sau perioadă invalidă.');
+ const m=METRICS[key],a=rows.filter(r=>r[key]!==null).sort((a,b)=>a.measured_on.localeCompare(b.measured_on));
+ if(!a.length)throw Error('Nu există măsurători pentru indicatorul ales.');
+ const recent=a.slice(-60);
+ return {kind:'progress',label:m.name+' · '+recent.length+' observații',body:['Indicator ales: '+m.name+' ('+m.unit+'); '+PERIODS[period]+'. Date manuale, nu evaluare medicală.',...recent.map(r=>'- '+r.measured_on+': '+fmt(r[key],1)+' '+m.unit),...(a.length>60?['Doar cele mai recente 60 de observații din selecție.']:[]),'Nu s-au inclus note, alte măsurători sau intervale de post.'].join('\n')};
 }

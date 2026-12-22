@@ -1,3 +1,4 @@
+import {applyRoutineChange} from './routine.js';
 import {applyShoppingChange} from './shopping.js';
 import {applyLotChange,applyMealChange} from './inventory.js';
 import {APP_VERSION,SCHEMA,emptyRuntime,validateBackup,planImport} from './domain.js';
@@ -28,3 +29,5 @@ export async function changeShopping(db,op){
  try{const store=t.objectStore('runtime'),[runtime,catalog]=await Promise.all([req(store.get('state')),req(t.objectStore('catalog').get('state'))]);store.put(applyShoppingChange(runtime,op,catalog??null),'state');}
  catch(e){try{t.abort()}catch{}await done.catch(()=>{});throw e;}await done;
 }
+
+export async function changeRoutine(db,op){await mutateRuntime(db,r=>applyRoutineChange(r,op));}
