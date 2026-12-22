@@ -1,3 +1,4 @@
+import {applyShoppingChange} from './shopping.js';
 import {applyLotChange,applyMealChange} from './inventory.js';
 import {APP_VERSION,SCHEMA,emptyRuntime,validateBackup,planImport} from './domain.js';
 const DB='my-keto-lifestyle';
@@ -21,3 +22,9 @@ async function mutateRuntime(db,transform){
 }
 export async function changeMeals(db,key,mealOrId,remove=false){await mutateRuntime(db,r=>applyMealChange(r,key,mealOrId,remove));}
 export async function changeLot(db,op){await mutateRuntime(db,r=>applyLotChange(r,op));}
+
+export async function changeShopping(db,op){
+ const t=db.transaction(['catalog','runtime'],'readwrite'),done=completion(t);
+ try{const store=t.objectStore('runtime'),[runtime,catalog]=await Promise.all([req(store.get('state')),req(t.objectStore('catalog').get('state'))]);store.put(applyShoppingChange(runtime,op,catalog??null),'state');}
+ catch(e){try{t.abort()}catch{}await done.catch(()=>{});throw e;}await done;
+}
