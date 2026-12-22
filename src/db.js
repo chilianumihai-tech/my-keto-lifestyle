@@ -1,4 +1,4 @@
-import {validateMeal} from './meals.js';
+import {applyLotChange,applyMealChange} from './inventory.js';
 import {APP_VERSION,SCHEMA,emptyRuntime,validateBackup,planImport} from './domain.js';
 const DB='my-keto-lifestyle';
 const req=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
@@ -12,16 +12,12 @@ export async function toggleFavorite(db,id){const t=db.transaction(['runtime','c
 export function makeBackup(s){return {format:'my-keto-backup',schema_version:SCHEMA,app_version:APP_VERSION,catalog_version:s.catalog?.catalog_version??null,exported_at:new Date().toISOString(),device_id:s.meta.device_id,stores:structuredClone(s)};}
 export async function restoreBackup(db,b){validateBackup(b);await saveState(db,b.stores);}
 
-// Single-store read/modify/write, so favorites and other tabs' meals are preserved.
-export async function changeMeals(db,key,mealOrId,remove=false){
- if(!['meal_log','meal_templates'].includes(key))throw Error('Colecție invalidă.');
- if(!remove)validateMeal(mealOrId,key==='meal_log');
+// Runtime mutation is atomic, including meal creation and lot consumption.
+async function mutateRuntime(db,transform){
  const t=db.transaction('runtime','readwrite'),done=completion(t);
- try{
-  const store=t.objectStore('runtime'),runtime=await req(store.get('state')),rows=runtime[key]??[];
-  if(remove)runtime[key]=rows.filter(x=>x.id!==mealOrId);
-  else {if(rows.length>=10000&&!rows.some(x=>x.id===mealOrId.id))throw Error('Limita de mese a fost atinsă.');runtime[key]=[...rows.filter(x=>x.id!==mealOrId.id),mealOrId];}
-  store.put(runtime,'state');
- }catch(e){try{t.abort()}catch{}await done.catch(()=>{});throw e;}
+ try{const store=t.objectStore('runtime'),runtime=await req(store.get('state'));store.put(transform(runtime),'state');}
+ catch(e){try{t.abort()}catch{}await done.catch(()=>{});throw e;}
  await done;
 }
+export async function changeMeals(db,key,mealOrId,remove=false){await mutateRuntime(db,r=>applyMealChange(r,key,mealOrId,remove));}
+export async function changeLot(db,op){await mutateRuntime(db,r=>applyLotChange(r,op));}

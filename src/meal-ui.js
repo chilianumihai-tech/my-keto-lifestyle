@@ -1,3 +1,4 @@
+import {roundG} from './inventory.js';
 import {fmt,normalize} from './domain.js';
 import {MEAL_TYPES,MEAL_NUTRIENTS,fromCatalog,manualItem,validateItem,summarize,buildMeal,localDate,localTime} from './meals.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -44,10 +45,11 @@ export function createMealUI({getState,rerender,notify,run,save,confirm,openAssi
  }
  function sourceInfo(item){return `<p class="muted">${esc(provenance[item.provenance])}${item.per_100g.kcal!==null?' · '+fmt(item.per_100g.kcal,1)+' kcal / 100 g':''}</p>${item.provenance==='missing'?'<button class="text-btn" data-meal-action="use-label">Introdu valorile de pe etichetă →</button>':''}`;}
  function editorHTML(){
- if(!editorOpen)return '<button class="secondary" data-meal-action="open-editor">+ Adaugă componentă</button>';
+ if(!editorOpen)return '<div class="actions"><button class="secondary" data-meal-action="open-editor">+ Adaugă componentă</button><a class="secondary" href="#inventory">+ Din inventar</a></div>';
+ if(editor.kind==='lot')return `<section class="component-editor" id="meal-editor"><h3>Modifică gramajul din lot</h3><p>${esc(editor.snapshot.name)} · stoc asociat. Pentru a înlocui lotul, elimină componenta și selectează alt lot.</p><div class="field"><label for="meal-grams">Cantitate (g)</label><input id="meal-grams" type="number" min=".01" step=".01" inputmode="decimal" value="${esc(editor.grams)}"></div><div class="actions"><button class="primary" data-meal-action="add">Aplică schimbarea</button><button class="secondary" data-meal-action="cancel-editor">Anulează</button></div></section>`;
  return `<section class="component-editor" id="meal-editor"><h3>${editor.index===null?'Adaugă componentă':'Modifică / înlocuiește componenta'}</h3><div class="field"><label for="meal-kind">Sursă</label><select id="meal-kind">${[['recipe','Rețetă din catalog'],['ingredient','Ingredient din catalog'],['product','Produs din catalog'],['manual','Aliment / etichetă manuală']].map(([k,l])=>`<option value="${k}" ${editor.kind===k?'selected':''}>${l}</option>`).join('')}</select></div>
  <div class="meal-editor-fields" id="meal-source-fields">${editorDetails()}</div><div class="field"><label for="meal-grams">Cantitate consumată / planificată (g)</label><input type="number" min="0.01" max="100000" step="any" inputmode="decimal" id="meal-grams" value="${esc(editor.grams)}"></div>
- <div class="actions"><button class="primary" data-meal-action="add">${editor.index===null?'Adaugă la masă':'Aplică schimbarea'}</button><button class="secondary" data-meal-action="cancel-editor">Anulează</button></div></section>`;
+ <div class="actions"><button class="primary" data-meal-action="add">${editor.index===null?'Adaugă la masă':'Aplică schimbarea'}</button><button class="secondary" data-meal-action="cancel-editor">Anulează</button><a class="text-btn" href="#inventory">Din inventar →</a></div></section>`;
  }
  function combos(){
  const a=getState().catalog?.meal_combinations??[];
@@ -57,9 +59,9 @@ export function createMealUI({getState,rerender,notify,run,save,confirm,openAssi
  function builder(){
  return `<div class="two-col meal-main"><div class="stack"><section class="panel"><div class="meal-heading"><h2>${editing?'Editează masa':'Construiește masa'}</h2><button class="text-btn" data-meal-action="reset">Masă nouă</button></div><div class="field"><label for="meal-name">Denumire (opțional)</label><input id="meal-name" type="text" maxlength="160" value="${esc(draft.name)}" placeholder="Ex. Brânză, macrou și varză murată"></div>
  <div class="field"><label for="meal-type">Tip de masă</label><select id="meal-type">${MEAL_TYPES.map(t=>`<option ${t===draft.type?'selected':''}>${t}</option>`).join('')}</select></div>
- <div class="meal-components">${draft.items.length?draft.items.map((r,i)=>`<article class="meal-item"><div class="meal-item-top"><div><h3>${esc(r.name)}</h3><small>${esc(provenance[r.provenance])} · ${fmt(r.grams)} g</small></div><button class="secondary meal-edit" data-meal-action="edit-item" data-index="${i}">Schimbă</button></div><p class="meal-mini">${smallSummary([r])}</p><button class="text-btn meal-remove" data-meal-action="remove-item" data-index="${i}">Elimină</button></article>`).join(''):'<p class="hint">Alege rețete, ingrediente sau alimente după etichetă, în orice combinație.</p>'}</div>
+ <div class="meal-components">${draft.items.length?draft.items.map((r,i)=>`<article class="meal-item"><div class="meal-item-top"><div><h3>${esc(r.name)}</h3><small>${esc(provenance[r.provenance])} · ${fmt(r.grams,2)} g${r.lot_id?' · din inventar':''}</small></div><button class="secondary meal-edit" data-meal-action="edit-item" data-index="${i}">Schimbă</button></div><p class="meal-mini">${smallSummary([r])}</p><button class="text-btn meal-remove" data-meal-action="remove-item" data-index="${i}">Elimină</button></article>`).join(''):'<p class="hint">Alege rețete, ingrediente sau alimente după etichetă, în orice combinație.</p>'}</div>
  ${editorHTML()}</section>${combos()}</div><div class="stack"><section class="panel meal-total"><h2>Totalul mesei</h2><div id="meal-totals">${totalsHTML(draft.items)}</div>${draft.items.length?'<div class="actions"><button class="secondary" data-meal-action="assistant-draft">✦ Analizează masa cu ChatGPT</button></div>':''}</section>
- <section class="panel"><h2>Salvează</h2><p class="muted">Combinația salvată poate fi refolosită. Jurnalul păstrează gramajele și valorile de la momentul salvării. Masa în lucru nu se păstrează după închiderea sau reîncărcarea aplicației.</p><div class="meal-datetime"><div class="field"><label for="meal-date">Data mesei</label><input id="meal-date" type="date" value="${esc(draft.date)}"></div><div class="field"><label for="meal-time">Ora</label><input id="meal-time" type="time" value="${esc(draft.time)}"></div></div>
+ <section class="panel"><h2>Salvează</h2><p class="muted">Combinația salvată poate fi refolosită. Jurnalul păstrează gramajele și valorile de la momentul salvării. Componentele din lot se scad din inventar doar la salvarea mesei de astăzi. Combinațiile salvate nu rezervă loturi. Masa în lucru nu se păstrează după închiderea sau reîncărcarea aplicației.</p><div class="meal-datetime"><div class="field"><label for="meal-date">Data mesei</label><input id="meal-date" type="date" value="${esc(draft.date)}"></div><div class="field"><label for="meal-time">Ora</label><input id="meal-time" type="time" value="${esc(draft.time)}"></div></div>
  <div class="actions meal-save"><button class="primary" data-meal-action="save-log" ${!draft.items.length?'disabled':''}>${editing?.key==='meal_log'?'Salvează modificările':'Salvează în jurnal'}</button><button class="secondary" data-meal-action="save-template" ${!draft.items.length?'disabled':''}>${editing?.key==='meal_templates'?'Actualizează combinația':'Salvează combinația'}</button></div></section></div></div>`;
  }
  function savedCard(m,key){
@@ -77,7 +79,7 @@ export function createMealUI({getState,rerender,notify,run,save,confirm,openAssi
  return `<div class="page-title"><h1>Mesele mele</h1><p>Combină liber preparatele. Ajustează gramajele, înlocuiește componentele și păstrează mesele preferate.</p></div><div class="meal-tabs" role="group" aria-label="Secțiuni mese">${[['builder','Constructor'],['templates','Combinații'],['journal','Jurnal']].map(([k,l])=>`<button class="${tab===k?'active':''}" aria-pressed="${tab===k}" data-meal-action="tab" data-id="${k}">${l}</button>`).join('')}</div>${tab==='builder'?builder():tab==='templates'?templates():journal()}`;
  }
  function loadSaved(m,key,edit){
- const apply=()=>{resetDraft();Object.assign(draft,{name:m.name,type:m.type,items:structuredClone(m.items)});if(edit){editing={key,id:m.id,created_at:m.created_at};if(key==='meal_log'){draft.date=m.local_date;draft.time=m.local_time;}}tab='builder';editorOpen=false;rerender();};
+ const apply=()=>{resetDraft();Object.assign(draft,{name:m.name,type:m.type,items:structuredClone(m.items).map(i=>{if(!edit||key==='meal_templates')delete i.lot_id;return i;})});if(edit){editing={key,id:m.id,created_at:m.created_at};if(key==='meal_log'){draft.date=m.local_date;draft.time=m.local_time;}}tab='builder';editorOpen=false;rerender();};
  guardDraft(apply);
  }
  function guardDraft(fn){if(draft.items.length||draft.name.trim())confirm('<h2>Înlocuiești masa din constructor?</h2><p>Modificările nesalvate vor fi pierdute.</p>','Înlocuiește',fn);else fn();}
@@ -92,13 +94,14 @@ export function createMealUI({getState,rerender,notify,run,save,confirm,openAssi
  if(a==='use-label'){const item=fromCatalog(getState().catalog,editor.kind,editor.id);editor={...editor,kind:'manual',name:item.name,values:{}};rerender();return;}
  if(a==='add'){
  run(async()=>{if(draft.items.length>=100&&editor.index===null)throw Error('Maximum 100 componente per masă.');
- let item;if(editor.kind==='manual')item=manualItem(editor.name,editor.grams,editor.values);
+ let item;if(editor.kind==='lot'){item={...structuredClone(editor.snapshot),grams:roundG(editor.grams)};}else if(editor.kind==='manual')item=manualItem(editor.name,editor.grams,editor.values);
  else if(editor.snapshot&&editor.snapshot.kind===editor.kind&&editor.snapshot.source_id===editor.id)item={...structuredClone(editor.snapshot),grams:editor.grams};
  else {if(!editor.id)throw Error('Alege o componentă.');item={...fromCatalog(getState().catalog,editor.kind,editor.id),grams:editor.grams};validateItem(item);}
  validateItem(item);if(editor.index===null)draft.items.push(item);else draft.items[editor.index]=item;editor=freshEditor();editorOpen=false;rerender();});return;
  }
  if(a==='edit-item'){
  const r=draft.items[i];if(!r)return;
+ if(r.lot_id){editor={...freshEditor(),kind:'lot',grams:r.grams,index:i,snapshot:structuredClone(r)};editorOpen=true;rerender();$('#meal-editor')?.scrollIntoView({block:'nearest'});return;}
  editor={...freshEditor(),kind:r.kind,id:r.source_id??'',grams:r.grams,name:r.name,values:{...r.per_100g},index:i,snapshot:structuredClone(r)};
  // Imported catalog may no longer contain the original item. Use its preserved snapshot as editable manual item.
  if(r.kind!=='manual'&&!rows().some(x=>x.id===r.source_id)){editor.kind='manual';editor.id='';}
@@ -110,11 +113,11 @@ export function createMealUI({getState,rerender,notify,run,save,confirm,openAssi
  }
  if(a==='save-log'||a==='save-template'){
  const target=a==='save-log'?'meal_log':'meal_templates';
- run(async()=>{const m=buildMeal(draft,target==='meal_log');if(editing?.key===target)Object.assign(m,{id:editing.id,created_at:editing.created_at});await save(target,m);if(target==='meal_log'){journalDate=m.local_date;tab='journal';}else tab='templates';resetDraft();rerender();notify(target==='meal_log'?'Masa a fost salvată în jurnal.':'Combinația a fost salvată local.');});return;
+ const doSave=async()=>{const m=buildMeal(draft,target==='meal_log');if(editing?.key===target)Object.assign(m,{id:editing.id,created_at:editing.created_at});if(target==='meal_templates')m.items.forEach(i=>delete i.lot_id);await save(target,m);if(target==='meal_log'){journalDate=m.local_date;tab='journal';}else tab='templates';resetDraft();rerender();notify(target==='meal_log'?'Masa a fost salvată în jurnal. Stocul asociat a fost actualizat.':'Combinația a fost salvată local, fără rezervare de stoc.');};const original=editing?.key==='meal_log'?(getState().runtime.meal_log??[]).find(x=>x.id===editing.id):null;if(target==='meal_log'&&original&&(original.items.some(i=>i.lot_id)||draft.items.some(i=>i.lot_id)))confirm('<h2>Corectezi o masă din inventar?</h2><p>Diferențele de gramaj vor corecta și stocul loturilor: o scădere în jurnal restituie diferența în stoc. Confirmă numai o corecție reală.</p>','Salvează corecția',doSave);else run(doSave);return;
  }
  if(['reuse','edit-saved','delete-saved'].includes(a)){
  if(!['meal_log','meal_templates'].includes(key))return;const m=(getState().runtime[key]??[]).find(x=>x.id===id);if(!m)return;
- if(a==='delete-saved')confirm(`<h2>Ștergi această masă?</h2><p>${esc(m.name)} va fi eliminată din ${key==='meal_log'?'jurnal':'combinații'}.</p>`,'Șterge',async()=>{await save(key,id,true);if(editing?.id===id)editing=null;rerender();notify('Înregistrarea a fost ștearsă.');});
+ if(a==='delete-saved')confirm(`<h2>Ștergi această masă?</h2><p>${esc(m.name)} va fi eliminată din ${key==='meal_log'?'jurnal':'combinații'}.</p>${m.items.some(i=>i.lot_id)?'<p>Stocul consumat fizic nu se restituie automat. Pentru o greșeală corectează cantitatea în inventar separat.</p>':''}`,'Șterge',async()=>{await save(key,id,true);if(editing?.id===id)editing=null;rerender();notify('Înregistrarea a fost ștearsă.');});
  else loadSaved(m,key,a==='edit-saved');return;
  }
  if(a==='day-prev'||a==='day-next'||a==='day-today'){
@@ -140,5 +143,6 @@ export function createMealUI({getState,rerender,notify,run,save,confirm,openAssi
  function addRecipe(id,grams){
  const r=fromCatalog(getState().catalog,'recipe',id);if(Number.isFinite(grams)&&grams>0)r.grams=grams;validateItem(r);if(draft.items.length>=100)throw Error('Maximum 100 componente per masă.');draft.items.push(r);tab='builder';editorOpen=false;location.hash='meals';rerender();notify('Preparatul a fost adăugat la masă.');
  }
- return {page,handleClick,handleInput,handleChange,addRecipe,resetDraft};
+ function addLot(item){validateItem(item);if(!item.lot_id)throw Error('Lot neasociat.');if(draft.items.length>=100)throw Error('Maximum 100 componente per masă.');draft.items.push(structuredClone(item));tab='builder';editorOpen=false;location.hash='meals';rerender();notify('Componenta a fost adăugată din inventar. Stocul se scade numai la salvarea în jurnal.');}
+ return {page,handleClick,handleInput,handleChange,addRecipe,addLot,resetDraft};
 }

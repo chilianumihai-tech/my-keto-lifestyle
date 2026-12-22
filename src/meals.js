@@ -27,6 +27,7 @@ export function manualItem(name,grams,values){
 export function validateItem(r){
  assert(r&&['recipe','ingredient','product','manual'].includes(r.kind)&&str(r.name)&&num(r.grams)&&r.grams>0&&r.grams<=100000,'Componentă sau gramaj nevalid (max. 100.000 g).');
  assert(r.kind==='manual'?r.source_id===null:str(r.source_id),'Referință componentă invalidă.');
+ if(Object.hasOwn(r,'lot_id'))assert(str(r.lot_id)&&Math.abs(r.grams-Math.round(r.grams*100)/100)<1e-7,'Referință lot sau gramaj invalid.');
  assert(r.kind==='recipe'?Number.isSafeInteger(r.revision)&&r.revision>0:r.revision===null,'Revizie componentă invalidă.');
  assert(['missing','estimated','verified','label_entered'].includes(r.provenance),'Proveniență invalidă.');
  assert(r.per_100g&&MEAL_NUTRIENTS.every(k=>r.per_100g[k]===null||num(r.per_100g[k])&&r.per_100g[k]<=(k==='kcal'?10000:1000)),'Valori nutriționale invalide.');
