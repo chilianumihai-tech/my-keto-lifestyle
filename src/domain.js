@@ -1,5 +1,5 @@
 import {validateMeals} from './meals.js';
-export const APP_VERSION='0.2.0';
+export const APP_VERSION='0.2.1';
 export const SCHEMA=1;
 export const NUTRIENTS=['kcal','protein_g','fat_g','carbs_total_g','fiber_g','net_carbs_g'];
 export const COLLECTIONS={recipes:'id',ingredients:'id',recipe_ingredients:'id',recipe_steps:'id',recipe_nutrition:'recipe_id',storage_guidance:'recipe_id',variants:'id',products:'id',meal_combinations:'id',meal_prep_templates:'recipe_id',preferences:'key',personal_targets:'key',training_templates:'id',fasting_templates:'id',audit:'id',sources:'id',changelog:'version'};

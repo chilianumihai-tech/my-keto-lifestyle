@@ -1,6 +1,6 @@
-const PREFIX='my-keto-shell-';const CACHE=PREFIX+'0.2.0-'+new URL(self.registration.scope).pathname;
+const PREFIX='my-keto-shell-';const CACHE=PREFIX+'0.2.1-'+new URL(self.registration.scope).pathname;
 const BASE=new URL('./',self.location.href);
-const SHELL=['index.html','styles.css','src/app.js','src/domain.js','src/db.js','src/meals.js','src/meal-ui.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/maskable-512.png'].map(x=>new URL(x,BASE).href);
+const SHELL=['index.html','styles.css','src/app.js','src/domain.js','src/db.js','src/meals.js','src/meal-ui.js','src/assistant.js','src/assistant-ui.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/maskable-512.png'].map(x=>new URL(x,BASE).href);
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(SHELL.map(url=>new Request(url,{cache:'reload'})));})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key.endsWith('-'+new URL(self.registration.scope).pathname)&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
 self.addEventListener('message',event=>{if(event.data?.type==='SKIP_WAITING')self.skipWaiting();});
